@@ -13,6 +13,7 @@ use backends::{
     mem::{MemoryRefs, MemoryStore, MemoryWorkDir},
 };
 use color_eyre::eyre::eyre;
+use hash::Hex;
 use workdir::WorkDirMut;
 
 fn main() -> color_eyre::Result<()> {
@@ -25,6 +26,6 @@ fn main() -> color_eyre::Result<()> {
 
     let (first, second) =
         demo::run::<Sha1, _, _, _>(&mut store, &mut refs, &mut workdir).map_err(|e| eyre!(e))?;
-    println!("initial: {first:?}\nsegundo: {second:?}");
+    println!("initial: {}\nsegundo: {}", Hex(&first), Hex(&second));
     Ok(())
 }

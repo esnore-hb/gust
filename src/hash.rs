@@ -62,6 +62,23 @@ pub trait HashStrategy {
     fn digest_from_bytes(bytes: &[u8]) -> Option<Self::Digest>;
 }
 
+/// # Hex
+/// Muestra bytes (ej. un *digest*) en hexadecimal, sin crear un `String` intermedio.
+///
+/// La precisión limita la cantidad de dígitos: `{:.7}` imprime el id abreviado.
+pub struct Hex<'a>(pub &'a [u8]);
+
+impl fmt::Display for Hex<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let max = f.precision().unwrap_or(usize::MAX);
+        // Cada byte son dos dígitos: los 4 bits altos y los 4 bajos
+        for digit in self.0.iter().flat_map(|b| [b >> 4, b & 0x0f]).take(max) {
+            write!(f, "{digit:x}")?;
+        }
+        Ok(())
+    }
+}
+
 /// # Serializable
 /// Permite convertir una estructura en una secuencia de bytes.
 pub trait Serializable {
