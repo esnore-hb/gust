@@ -171,16 +171,15 @@ pub fn build_tree<H: HashStrategy, S: ObjectStore>(
     write_dir::<H, S>(store, &root)
 }
 
-/// Verifica que los metadatos se puedan volver a leer tal como se escribieron.
-fn validate_meta(meta: &Meta) -> Result<(), CommitError> {
-    let invalid = meta
-        .fields
-        .iter()
-        .find(|(key, value)| key.is_empty() || key.contains([' ', '\n']) || value.contains('\n'));
-    match invalid {
-        Some((key, _)) => Err(CommitError::InvalidMeta(key.clone())),
-        None => Ok(()),
-    }
+/// Devuelve el *tree* raíz del *commit* `commit_id`, o `None` si no hay *commit* (ej. una
+/// rama sin *commits* o el padre de un *commit* raíz).
+pub fn root_tree<H: HashStrategy, S: ObjectStore>(
+    store: &S,
+    commit_id: Option<&H::Digest>,
+) -> Result<Option<H::Digest>, StoreError> {
+    commit_id
+        .map(|id| store.read::<Commit<H>>(id).map(|commit| commit.root_hash))
+        .transpose()
 }
 
 /// Registra el estado del *index* como un nuevo [`Commit`] y devuelve su id.
@@ -215,7 +214,9 @@ where
     if message.trim().is_empty() {
         return Err(CommitError::EmptyMessage);
     }
-    validate_meta(&meta)?;
+    if let Some(key) = meta.invalid_key() {
+        return Err(CommitError::InvalidMeta(key.to_owned()));
+    }
 
     let parent = refs.resolve_head()?;
     // El primer commit no puede estar vacío
@@ -225,11 +226,8 @@ where
 
     let root_hash = build_tree::<H, S>(store, index)?;
     // Mismo tree raíz que el padre: no cambió ningún archivo
-    if let Some(parent_id) = &parent {
-        let previous: Commit<H> = store.read(parent_id)?;
-        if previous.root_hash == root_hash {
-            return Err(CommitError::NothingToCommit);
-        }
+    if root_tree::<H, S>(store, parent.as_ref())?.as_ref() == Some(&root_hash) {
+        return Err(CommitError::NothingToCommit);
     }
 
     let commit = Commit::<H> {

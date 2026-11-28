@@ -1,11 +1,10 @@
 mod store;
 mod hash;
-mod commit;
 mod demo;
-mod log;
 mod refs;
 mod workdir;
-
+mod repo;
+mod index;
 mod objects;
 mod backends;
 

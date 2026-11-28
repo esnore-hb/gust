@@ -10,8 +10,12 @@
 use std::{collections::BTreeMap, error::Error};
 
 use crate::{
-    commit::create_commit, hash::HashStrategy, log::first_parent_log, objects::Meta,
-    refs::RefStore, store::ObjectStore, workdir::WorkDirMut,
+    hash::HashStrategy,
+    objects::Meta,
+    refs::RefStore,
+    repo::{commit::create_commit, log::first_parent_log},
+    store::ObjectStore,
+    workdir::WorkDirMut,
 };
 
 /// Ruta del archivo que el flujo crea entre ambos *commits*.
@@ -20,7 +24,7 @@ pub const NEW_FILE: &str = "hello.txt";
 /// Ejecuta el flujo completo y devuelve los ids de los dos *commits* (inicial y segundo).
 ///
 /// El directorio de trabajo debe tener al menos un archivo, porque el primer *commit* no
-/// puede estar vacío ([`crate::commit::CommitError::NothingToCommit`]).
+/// puede estar vacío ([`crate::repo::commit::CommitError::NothingToCommit`]).
 ///
 /// ## Ejemplo
 /// ```ignore
