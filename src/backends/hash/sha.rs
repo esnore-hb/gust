@@ -21,12 +21,24 @@ impl HashStrategy for Sha1 {
 
     /// Calcula el SHA-1 de `data` en un solo paso con `sha1::Sha1::digest`.
     fn hash(data: &[u8]) -> Self::Digest {
-        todo!()
+        use sha1::{Digest, Sha1};
+        let mut hasher = Sha1::new();
+        hasher.update(data);
+        let result = hasher.finalize();
+        let mut digest = [0u8; Self::DIGEST_LEN];
+        digest.copy_from_slice(&result);
+        digest
     }
 
     /// Copia `bytes` en un `[u8; 20]`; con un largo distinto devuelve `None`
     /// (basta `<[u8; 20]>::try_from(bytes).ok()`).
     fn digest_from_bytes(bytes: &[u8]) -> Option<Self::Digest> {
-        todo!()
+        if bytes.len() != Self::DIGEST_LEN {
+            return None;
+        }
+        let mut digest = [0u8; Self::DIGEST_LEN];
+        digest.copy_from_slice(bytes);
+
+        Some(digest)
     }
 }
