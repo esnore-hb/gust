@@ -118,7 +118,9 @@ impl Layout {
     ///
     /// [`validate_ref_name`]: crate::refs::validate_ref_name
     pub fn ref_path(&self, name: &str) -> PathBuf {
-        todo!()
+        let mut path = self.refs_dir();
+        path.extend(name.split('/'));
+        path
     }
 
     /// `<raíz>/.gust/logs/refs`, el registro de cambios de referencias.
