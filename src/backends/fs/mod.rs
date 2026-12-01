@@ -37,8 +37,10 @@ pub use store::FsStore;
 pub use workdir::FsWorkDir;
 
 use std::{
-    io,
+    fs::{self, OpenOptions},
+    io::{self, Write},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 /// Nombre de la carpeta de metadatos dentro de la raíz del directorio de trabajo.
@@ -59,7 +61,7 @@ pub struct Layout {
 impl Layout {
     /// Crea el layout de un repositorio cuya raíz es `root`.
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        todo!()
+        Self { root: root.into() }
     }
 
     /// Crea `.gust/` con `objects/`, `refs/` y `logs/`, y un `HEAD` que apunta a
@@ -68,37 +70,45 @@ impl Layout {
     /// Falla con `io::ErrorKind::AlreadyExists` si `.gust/` ya existe, para no pisar un
     /// repositorio previo.
     pub fn init(&self, initial_branch: &str) -> io::Result<()> {
-        todo!()
+        fs::create_dir(self.gust_dir())?;
+        fs::create_dir(self.objects_dir())?;
+        fs::create_dir(self.refs_dir())?;
+        fs::create_dir(self.gust_dir().join("logs"))?;
+
+        let mut head = Vec::with_capacity(initial_branch.len() + 1);
+        head.extend_from_slice(initial_branch.as_bytes());
+        head.push(b'\n');
+        write_atomic(&self.head_path(), &head)
     }
 
     /// Raíz del directorio de trabajo.
     pub fn root(&self) -> &Path {
-        todo!()
+        &self.root
     }
 
     /// `<raíz>/.gust`
     pub fn gust_dir(&self) -> PathBuf {
-        todo!()
+        self.root.join(GUST_DIR)
     }
 
     /// `<raíz>/.gust/HEAD`
     pub fn head_path(&self) -> PathBuf {
-        todo!()
+        self.gust_dir().join("HEAD")
     }
 
     /// `<raíz>/.gust/objects`
     pub fn objects_dir(&self) -> PathBuf {
-        todo!()
+        self.gust_dir().join("objects")
     }
 
     /// Ruta del objeto `id`: `objects/` seguido de `id` en hexadecimal (en minúsculas).
     pub fn object_path(&self, id: &[u8]) -> PathBuf {
-        todo!()
+        self.objects_dir().join(hex::encode(id))
     }
 
     /// `<raíz>/.gust/refs`
     pub fn refs_dir(&self) -> PathBuf {
-        todo!()
+        self.gust_dir().join("refs")
     }
 
     /// Ruta de la referencia `name`, donde cada `'/'` del nombre es una subcarpeta.
@@ -113,7 +123,7 @@ impl Layout {
 
     /// `<raíz>/.gust/logs/refs`, el registro de cambios de referencias.
     pub fn refs_log_path(&self) -> PathBuf {
-        todo!()
+        self.gust_dir().join("logs").join("refs")
     }
 }
 
@@ -136,5 +146,47 @@ impl Layout {
 /// Si algo falla antes del paso 3, borra el temporal y `path` queda intacto. La carpeta padre
 /// de `path` debe existir, porque esta función no la crea.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    todo!()
+    static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let file_name = path.file_name().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "la ruta no tiene nombre de archivo",
+        )
+    })?;
+    let file_name = file_name.to_string_lossy();
+
+    loop {
+        let temp_id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let temp_path = parent.join(format!(
+            ".{file_name}.{}.{}.tmp",
+            std::process::id(),
+            temp_id
+        ));
+        let mut temp_file = match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+        {
+            Ok(file) => file,
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        };
+
+        let result = (|| {
+            temp_file.write_all(bytes)?;
+            temp_file.sync_all()?;
+            drop(temp_file);
+            fs::rename(&temp_path, path)
+        })();
+
+        if result.is_err() {
+            let _ = fs::remove_file(&temp_path);
+        }
+        return result;
+    }
 }
