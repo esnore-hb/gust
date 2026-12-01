@@ -1,17 +1,13 @@
 mod backends;
-mod commit;
 mod demo;
 mod gui;
 mod hash;
-mod log;
-mod objects;
-mod refs;
-mod store;
-mod workdir;
-mod repo;
 mod index;
 mod objects;
-mod backends;
+mod refs;
+mod repo;
+mod store;
+mod workdir;
 
 use std::{env, path::PathBuf};
 
@@ -19,9 +15,7 @@ use backends::{
     fs::{FsRefs, FsStore, FsWorkDir, Layout},
     hash::Sha1,
 };
-use color_eyre::eyre::eyre;
-use hash::Hex;
-use workdir::WorkDirMut;
+use color_eyre::eyre::{bail, ensure};
 
 fn main() -> color_eyre::Result<()> {
     color_eyre::install()?;
