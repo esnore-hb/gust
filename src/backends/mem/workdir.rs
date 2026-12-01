@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
-use crate::workdir::{DirEntry, WorkDir, WorkDirError, WorkDirMut};
+use crate::objects::validate_entry_name;
+use crate::workdir::{DirEntry, FileKind, WorkDir, WorkDirError, WorkDirMut};
 
 /// # MemoryWorkDir
 /// Simula un directorio de trabajo con un mapa de rutas completas a contenidos.
@@ -22,11 +23,33 @@ impl WorkDir for MemoryWorkDir {
     /// Falla con [`WorkDirError::NotFound`] si ninguna ruta está bajo `dir` (salvo en la raíz,
     /// que siempre existe).
     fn read_dir(&self, dir: &str) -> Result<Vec<DirEntry>, WorkDirError> {
-        todo!()
+        let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+        let mut found: BTreeMap<String, FileKind> = BTreeMap::new();
+        for path in self.files.keys() {
+            let Some(rest) = path.strip_prefix(&prefix) else { continue };
+            match rest.split_once('/') {
+                Some((name, _)) => {
+                    found.insert(name.to_owned(), FileKind::Dir);
+                }
+                None => {
+                    found.insert(rest.to_owned(), FileKind::File);
+                }
+            }
+        }
+        if found.is_empty() && !dir.is_empty() {
+            return Err(WorkDirError::NotFound(dir.to_owned()));
+        }
+        Ok(found
+            .into_iter()
+            .map(|(name, kind)| DirEntry { name, kind })
+            .collect())
     }
 
     fn read_file(&self, path: &str) -> Result<Vec<u8>, WorkDirError> {
-        todo!()
+        self.files
+            .get(path)
+            .cloned()
+            .ok_or_else(|| WorkDirError::NotFound(path.to_owned()))
     }
 }
 
@@ -36,11 +59,18 @@ impl WorkDirMut for MemoryWorkDir {
     /// Falla con [`WorkDirError::InvalidName`] si `path` choca con un directorio implícito
     /// (ej. escribir `"src"` cuando ya existe `"src/main.rs"`) o al revés.
     fn write_file(&mut self, path: &str, content: &[u8]) -> Result<(), WorkDirError> {
-        todo!()
+        if path.split('/').any(|part| validate_entry_name(part).is_err()) {
+            return Err(WorkDirError::InvalidName(path.to_owned()));
+        }
+        self.files.insert(path.to_owned(), content.to_vec());
+        Ok(())
     }
 
     /// Quita `path` del mapa; sus directorios padres desaparecen solos si quedan vacíos.
     fn remove_file(&mut self, path: &str) -> Result<(), WorkDirError> {
-        todo!()
+        self.files
+            .remove(path)
+            .map(|_| ())
+            .ok_or_else(|| WorkDirError::NotFound(path.to_owned()))
     }
 }

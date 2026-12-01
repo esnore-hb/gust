@@ -5,6 +5,7 @@
 //!   pero no protege contra un atacante que fabrique dos objetos con el mismo id. Agregar
 //!   `Sha256` (con el *crate* `sha2`) es cuestión de otra implementación de [`HashStrategy`]
 //!   con `Digest = [u8; 32]`, sin tocar el resto del código.
+use sha1::{Digest, Sha1 as Sha1Hasher};
 
 use crate::hash::HashStrategy;
 
