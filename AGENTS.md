@@ -31,6 +31,9 @@ cargo fmt --check           # checks formatting (does not reformat)
   `HashStrategy`, `ObjectStore`, `RefStore`); external dependencies are allowed only in
   concrete backends (see "Ask first"). The `rustc` version and edition differ between team
   members (see "Ask first").
+- **Exception:** `itertools` (pinned to `0.14`, already pulled in by `ratatui`) may be used in
+  `src/repo/diff/changes.rs`, for `merge_join_by` in `diff_indexes`. Any other use outside
+  `backends/` still needs approval.
 
 ## Architecture
 - `src/hash.rs`: base traits (`HashStrategy`, `Serializable`, `Deserializable`,
@@ -41,13 +44,18 @@ cargo fmt --check           # checks formatting (does not reformat)
   `put_raw`/`get_raw`/`contains` and get integrity-checked `write`/`read` for free.
 - `src/refs.rs`: mutable state for `HEAD` and branches (`RefStore`, `Head`, `RefError`).
 - `src/workdir.rs`: working directory (`WorkDir`, `WorkDirMut`); `snapshot` stores its blobs
-  and returns the index (`path -> blob digest`).
-- `src/commit.rs`: builds trees from an index (`path -> blob digest`) and records commits
-  (`create_commit`); it is the only place that builds trees. The branch only advances at the
-  end, via `advance_head`.
-- `src/backends/`: concrete implementations (`fs`, `mem`, `hash`). The only place where
-  external dependencies are allowed.
-- Traits modules (`hash`, `store`, `refs`, `workdir`) never depend on `backends`.
+  and returns the `Index`, `scan` computes it without storing anything.
+- `src/index.rs`: the `Index<H>` alias (`path -> blob digest`) and `flatten_tree` (tree -> index).
+- `src/repo/`: repository operations built on the traits above.
+  - `commit.rs`: builds trees from an index and records commits (`create_commit`); it is the
+    only place that builds trees. The branch only advances at the end, via `advance_head`.
+  - `log.rs`: walks the commit history (`FirstParentLog`).
+  - `diff/`: compares trees, commits and the working directory (`mod.rs`), the change model
+    and `diff_indexes` (`changes.rs`), and line diffs (`lines.rs`, `DiffStrategy`).
+- `src/backends/`: concrete implementations (`fs`, `mem`, `hash`, `diff`). The only place where
+  external dependencies are allowed (except `itertools`, see "Stack").
+- Traits modules (`hash`, `store`, `refs`, `workdir`) and `index` never depend on `backends`
+  or `repo`.
 - Every storable object implements `Serializable` + `Deserializable` + `GitObject` with its
   `KIND` (`"blob"`, `"tree"`, `"commit"`).
 - Serialization must be **deterministic**: the same object always produces the same bytes
