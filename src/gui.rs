@@ -12,11 +12,10 @@ use ratatui::{
 use similar::{ChangeTag, TextDiff};
 
 use crate::{
-    commit::create_commit,
     hash::{GitObject, HashStrategy},
-    log::first_parent_log,
     objects::{Blob, Commit, EntryKind, Meta, Tree},
     refs::{Head, RefStore},
+    repo::{commit::create_commit, log::first_parent_log},
     store::ObjectStore,
     workdir::{FileKind, WorkDir, WorkDirMut, join_path},
 };
@@ -277,8 +276,11 @@ fn render_diff(old: Option<&[u8]>, new: Option<&[u8]>) -> Vec<Line<'static>> {
     out
 }
 
-fn blob_bytes<H: HashStrategy, S: ObjectStore>(store: &S, d: &H::Digest) -> Option<Vec<u8>> {
-    store.read::<Blob<H>>(d).ok().map(|b| b.content().to_vec())
+fn blob_bytes<H: HashStrategy, S: ObjectStore>(store: &S, d: &H::Digest) -> Res<Vec<u8>> {
+    store
+        .read::<Blob<H>>(d)
+        .map(|blob| blob.content().to_vec())
+        .map_err(es)
 }
 
 fn flatten_into<H: HashStrategy, S: ObjectStore>(
@@ -407,10 +409,11 @@ where
         loop {
             term.draw(|f| self.draw(f))?;
             if event::poll(Duration::from_millis(1000))? {
-                if let Event::Key(key) = event::read()? {
-                    if key.kind == KeyEventKind::Press && self.on_key(key) {
-                        return Ok(());
-                    }
+                if let Event::Key(key) = event::read()?
+                    && key.kind == KeyEventKind::Press
+                    && self.on_key(key)
+                {
+                    return Ok(());
                 }
             } else if self.modal.is_none() {
                 self.tick();
@@ -419,8 +422,10 @@ where
     }
 
     fn tick(&mut self) {
-        if let Ok(true) = self.rescan() {
-            self.rebuild_changes();
+        match self.rescan() {
+            Ok(true) => self.rebuild_changes(),
+            Ok(false) => {}
+            Err(error) => self.status = Some((error, true)),
         }
     }
 
@@ -447,7 +452,7 @@ where
         let mut cur = None;
         if let Some(h) = head {
             let start = tip.clone().unwrap_or_else(|| h.clone());
-            timeline = self.walk(start).unwrap_or_default();
+            timeline = self.walk(start)?;
             cur = timeline.iter().position(|p| p.id == h);
             if cur.is_none() {
                 timeline = self.walk(h)?;
@@ -515,14 +520,26 @@ where
         else {
             return;
         };
-        let old = self
-            .base
-            .get(&ch.path)
-            .and_then(|d| blob_bytes::<H, S>(&*self.store, d));
+        let old = match self.base.get(&ch.path) {
+            Some(digest) => match blob_bytes::<H, S>(&*self.store, digest) {
+                Ok(bytes) => Some(bytes),
+                Err(error) => {
+                    self.status = Some((error, true));
+                    return;
+                }
+            },
+            None => None,
+        };
         let new = if ch.kind == Kind::Deleted {
             None
         } else {
-            self.wd.read_file(&ch.path).ok()
+            match self.wd.read_file(&ch.path) {
+                Ok(bytes) => Some(bytes),
+                Err(error) => {
+                    self.status = Some((es(error), true));
+                    return;
+                }
+            }
         };
         self.change_lines = render_diff(old.as_deref(), new.as_deref());
     }
@@ -621,10 +638,12 @@ where
             ));
             let old = old_files
                 .get(&c.path)
-                .and_then(|d| blob_bytes::<H, S>(st, d));
+                .map(|d| blob_bytes::<H, S>(st, d))
+                .transpose()?;
             let new = new_files
                 .get(&c.path)
-                .and_then(|d| blob_bytes::<H, S>(st, d));
+                .map(|d| blob_bytes::<H, S>(st, d))
+                .transpose()?;
             full.extend(render_diff(old.as_deref(), new.as_deref()));
         }
         Ok((short_view, full))
