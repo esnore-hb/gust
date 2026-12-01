@@ -12,9 +12,8 @@ mod workdir;
 use std::{env, path::PathBuf};
 
 use backends::{
-    fs::FsWorkDir,
+    fs::{FsRefs, FsStore, FsWorkDir, Layout},
     hash::Sha1,
-    mem::{MemoryRefs, MemoryStore},
 };
 use color_eyre::eyre::{bail, ensure};
 
@@ -28,9 +27,13 @@ fn main() -> color_eyre::Result<()> {
     };
     ensure!(root.is_dir(), "no es una carpeta: {}", root.display());
 
-    // Los objetos y las referencias siguen en memoria: el historial se pierde al salir
-    let mut store = MemoryStore::default();
-    let mut refs = MemoryRefs::<Sha1>::new("main");
+    // El repositorio vive en `<carpeta>/.gust`: se crea solo la primera vez
+    let layout = Layout::new(&root);
+    if !layout.gust_dir().is_dir() {
+        layout.init("main")?;
+    }
+    let mut store = FsStore::new(layout.clone());
+    let mut refs = FsRefs::<Sha1>::new(layout);
     let mut workdir = FsWorkDir::new(root);
 
     gui::run::<Sha1, _, _, _>(&mut store, &mut refs, &mut workdir)?;
