@@ -50,23 +50,34 @@ historial, que se conserva al cerrar el programa; borrarla lo elimina.
 
 ## Estado actual
 
-### Funciona
+### Implementado
 
-- Objetos *blob*, *tree* y *commit*, identificados con SHA-1.
-- Creación de *commits* y recorrido del historial.
-- Lectura y escritura de archivos reales (`FsWorkDir`).
-- Historial en disco: objetos (`FsStore`) y referencias (`FsRefs`) dentro de `.gust/`.
-- Interfaz en la terminal: cambios y diferencias, guardar, historial con detalle, retroceder,
-  avanzar y descartar, con explicación y vista previa de cada acción.
+- Objetos *blob*, *tree* y *commit*, identificados con SHA-1 y almacenados en un formato propio
+  dentro de `.gust/` (no compatible con el formato interno de Git).
+- *Snapshots* completos del directorio: no hay zona de preparación; al guardar se registran todos
+  los cambios detectados.
+- Creación de *commits* con mensaje, fecha y padre actual, más recorrido del historial.
+- Persistencia en disco de objetos y referencias (`FsStore` y `FsRefs`), con verificación de
+  integridad de los objetos y actualizaciones condicionales de referencias.
+- Interfaz en la terminal para revisar cambios, guardar puntos, consultar el historial y sus
+  diferencias, retroceder, avanzar y descartar cambios. Las operaciones que reescriben archivos
+  muestran una vista previa y advierten si hay cambios sin guardar.
+- *Backends* en memoria y una abstracción de directorio de trabajo, además de operaciones
+  reutilizables para crear commits, aplanar árboles y recorrer el historial.
+- Una API genérica de diferencias entre índices, árboles, commits y directorio de trabajo, y un
+  algoritmo de diff por líneas basado en `similar`.
 
+La aplicación tiene una sola línea de historial en su interfaz. El modelo de objetos permite
+representar commits con varios padres, pero la operación de creación actual solo registra el
+padre actual y la interfaz no ofrece gestión de ramas ni *merge*.
 
+### Aún no integrado o pendiente
 
-### Pendiente
-
-- Leer un `.gitignore`. Por ahora solo se ignoran `.gust` y `.git`, y `target` en la raíz.
-- Ramas, y combinarlas con *merge* o *rebase*.
-- Integrar el módulo de *diff* de la rama `feat/diff/Gerlad64`.
-- Opcional: repositorios remotos y datos del usuario.
+- La interfaz todavía calcula sus cambios por separado: no usa la API genérica de `src/repo/diff/`.
+- Leer un `.gitignore`. Por ahora se excluyen `.gust` y `.git` en cualquier nivel, y `target`
+  solo en la raíz.
+- Gestión de ramas desde la interfaz, *merge* y *rebase*.
+- Repositorios remotos y configuración de datos del usuario.
 
 ### Limitaciones conocidas
 
@@ -75,21 +86,28 @@ historial, que se conserva al cerrar el programa; borrarla lo elimina.
 - Los *symlinks* no se versionan.
 - Las carpetas vacías no forman parte de un punto.
 - Los objetos se guardan sin comprimir.
+- Se usa SHA-1; no debe considerarse resistente a colisiones.
+- La restauración se hace archivo por archivo, no como una transacción completa. Un error a mitad
+  de la operación podría dejar la carpeta parcialmente restaurada.
 - Si el programa se corta mientras actualiza una referencia, puede quedar un archivo `.lock` en `.gust/refs/` que hay que borrar a mano.
 
 ## Estructura del código
 
 | Ruta | Contenido |
 |---|---|
-| `src/hash.rs` | *Traits* base: *hash* y serialización |
+| `src/main.rs` | Inicialización del repositorio y arranque de la interfaz |
+| `src/hash.rs` | *Traits* base: estrategia de *hash*, serialización e identificadores |
 | `src/objects/` | `Blob`, `Tree`, `Commit` y `Meta` |
-| `src/store.rs` | *Trait* del almacén de objetos |
+| `src/store.rs` | *Trait* del almacén de objetos, con lectura verificada |
 | `src/refs.rs` | *Trait* de `HEAD` y referencias |
-| `src/workdir.rs` | *Traits* del directorio de trabajo |
-| `src/commit.rs`, `src/log.rs` | Creación de *commits* y recorrido del historial |
-| `src/backends/` | Implementaciones concretas: `mem`, `fs` y `hash` |
+| `src/workdir.rs` | *Traits* del directorio de trabajo; escaneo y *snapshot* |
+| `src/index.rs` | Índice plano y conversión de árboles a índice |
+| `src/repo/commit.rs` | Construcción de árboles y creación de *commits* |
+| `src/repo/log.rs` | Recorrido del historial por el primer padre |
+| `src/repo/diff/` | Diferencias entre índices, árboles, *commits* y directorio de trabajo |
+| `src/backends/` | Implementaciones concretas: `fs`, `mem`, SHA-1 y diff por líneas |
 | `src/gui.rs` | Interfaz en la terminal |
-| `src/demo.rs` | Flujo de ejemplo sin interfaz (hoy no se usa) |
+| `src/demo.rs` | Flujo de ejemplo sin interfaz (no forma parte del flujo principal actual) |
 
 ## Desarrollo
 
