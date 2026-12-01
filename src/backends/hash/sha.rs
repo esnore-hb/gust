@@ -5,6 +5,7 @@
 //!   pero no protege contra un atacante que fabrique dos objetos con el mismo id. Agregar
 //!   `Sha256` (con el *crate* `sha2`) es cuestión de otra implementación de [`HashStrategy`]
 //!   con `Digest = [u8; 32]`, sin tocar el resto del código.
+use sha1::{Digest, Sha1 as Sha1Hasher};
 
 use crate::hash::HashStrategy;
 
@@ -21,12 +22,15 @@ impl HashStrategy for Sha1 {
 
     /// Calcula el SHA-1 de `data` en un solo paso con `sha1::Sha1::digest`.
     fn hash(data: &[u8]) -> Self::Digest {
-        todo!()
+        let out = Sha1Hasher::digest(data);
+        let mut digest = [0u8; 20];
+        digest.copy_from_slice(&out[..]);
+        digest
     }
 
     /// Copia `bytes` en un `[u8; 20]`; con un largo distinto devuelve `None`
     /// (basta `<[u8; 20]>::try_from(bytes).ok()`).
     fn digest_from_bytes(bytes: &[u8]) -> Option<Self::Digest> {
-        todo!()
+        <[u8; 20]>::try_from(bytes).ok()
     }
 }
