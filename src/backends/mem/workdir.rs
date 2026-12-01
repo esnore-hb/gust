@@ -23,10 +23,16 @@ impl WorkDir for MemoryWorkDir {
     /// Falla con [`WorkDirError::NotFound`] si ninguna ruta está bajo `dir` (salvo en la raíz,
     /// que siempre existe).
     fn read_dir(&self, dir: &str) -> Result<Vec<DirEntry>, WorkDirError> {
-        let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+        let prefix = if dir.is_empty() {
+            String::new()
+        } else {
+            format!("{dir}/")
+        };
         let mut found: BTreeMap<String, FileKind> = BTreeMap::new();
         for path in self.files.keys() {
-            let Some(rest) = path.strip_prefix(&prefix) else { continue };
+            let Some(rest) = path.strip_prefix(&prefix) else {
+                continue;
+            };
             match rest.split_once('/') {
                 Some((name, _)) => {
                     found.insert(name.to_owned(), FileKind::Dir);
@@ -59,7 +65,23 @@ impl WorkDirMut for MemoryWorkDir {
     /// Falla con [`WorkDirError::InvalidName`] si `path` choca con un directorio implícito
     /// (ej. escribir `"src"` cuando ya existe `"src/main.rs"`) o al revés.
     fn write_file(&mut self, path: &str, content: &[u8]) -> Result<(), WorkDirError> {
-        if path.split('/').any(|part| validate_entry_name(part).is_err()) {
+        if path
+            .split('/')
+            .any(|part| validate_entry_name(part).is_err())
+        {
+            return Err(WorkDirError::InvalidName(path.to_owned()));
+        }
+        for (separator, _) in path.match_indices('/') {
+            if self.files.contains_key(&path[..separator]) {
+                return Err(WorkDirError::InvalidName(path.to_owned()));
+            }
+        }
+        let descendant_prefix = format!("{path}/");
+        if self
+            .files
+            .keys()
+            .any(|existing| existing.starts_with(&descendant_prefix))
+        {
             return Err(WorkDirError::InvalidName(path.to_owned()));
         }
         self.files.insert(path.to_owned(), content.to_vec());
