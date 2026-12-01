@@ -153,7 +153,7 @@ pub trait Deserializable: Sized {
 /// }
 ///
 /// impl GitObject for Blob {
-///     type H = HashKetchum; // algoritmo de hash a utilizar
+///     type H = crate::backends::hash::Sha1;
 ///     const KIND: &'static str = "blob";
 /// }
 /// let file = Blob { content: b"hola".to_vec() };
@@ -203,7 +203,7 @@ pub trait GitObject: Serializable {
 
         if kind != Self::KIND {
             return Err(DeserializeError::InvalidFormat(
-                "tipo de objeto inesperado",
+                "tipo de objeto inesperado"
             ));
         }
 

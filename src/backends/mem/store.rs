@@ -14,17 +14,20 @@ pub struct MemoryStore {
 }
 
 impl ObjectStore for MemoryStore {
-    /// Inserta `raw` bajo `id`, reemplazando lo que hubiera (con el mismo id, son los mismos bytes).
+    /// Inserta `raw` bajo `id` si el objeto todavía no existe.
     fn put_raw(&mut self, id: &[u8], raw: &[u8]) -> Result<(), StoreError> {
-        todo!()
+        self.objects
+            .entry(id.to_vec())
+            .or_insert_with(|| raw.to_vec());
+        Ok(())
     }
 
     /// Devuelve una copia de los bytes, o [`StoreError::NotFound`] si `id` no está.
     fn get_raw(&self, id: &[u8]) -> Result<Vec<u8>, StoreError> {
-        todo!()
+        self.objects.get(id).cloned().ok_or(StoreError::NotFound)
     }
 
     fn contains(&self, id: &[u8]) -> Result<bool, StoreError> {
-        todo!()
+        Ok(self.objects.contains_key(id))
     }
 }
