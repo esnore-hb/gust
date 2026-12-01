@@ -4,9 +4,8 @@ Sistema de control de versiones escrito en Rust, con una interfaz en la terminal
 cada operación antes de hacerla. Toma ideas de Git, pero busca ser más simple: no hay
 *staging* y el historial es una sola línea de tiempo.
 
-> **Aviso: por ahora usarlo solo en una carpeta de prueba.** Retroceder y descartar reescriben y borran
-> archivos, y el historial todavía vive en memoria. Si retrocedes a un punto anterior y
-> cierras el programa, **las versiones más nuevas se pierden**.
+> **Aviso: por ahora usarlo solo en una carpeta de prueba.** Retroceder y descartar reescriben y
+> borran archivos, y **los cambios sin guardar se pierden**.
 
 ## Cómo ejecutarlo
 
@@ -22,6 +21,9 @@ cargo run -- /tmp/gust-demo
 
 El argumento es la carpeta a versionar y es obligatorio. Edita sus archivos desde otra
 terminal o tu editor: la interfaz detecta los cambios sola.
+
+La primera vez se crea la carpeta `.gust/` dentro de la carpeta versionada. Ahí queda el
+historial, que se conserva al cerrar el programa; borrarla lo elimina.
 
 ### Recorrido de ejemplo
 
@@ -53,17 +55,14 @@ terminal o tu editor: la interfaz detecta los cambios sola.
 - Objetos *blob*, *tree* y *commit*, identificados con SHA-1.
 - Creación de *commits* y recorrido del historial.
 - Lectura y escritura de archivos reales (`FsWorkDir`).
-- Almacenamiento en memoria de objetos y referencias.
+- Historial en disco: objetos (`FsStore`) y referencias (`FsRefs`) dentro de `.gust/`.
 - Interfaz en la terminal: cambios y diferencias, guardar, historial con detalle, retroceder,
   avanzar y descartar, con explicación y vista previa de cada acción.
 
-### Parcial
 
-- `FsStore` (objetos en disco, con escritura atómica) está implementado, pero aún no se usa.
 
 ### Pendiente
 
-- Referencias en disco (`FsRefs` y `Layout::ref_path`), para conservar el historial al salir.
 - Leer un `.gitignore`. Por ahora solo se ignoran `.gust` y `.git`, y `target` en la raíz.
 - Ramas, y combinarlas con *merge* o *rebase*.
 - Integrar el módulo de *diff* de la rama `feat/diff/Gerlad64`.
@@ -75,6 +74,8 @@ terminal o tu editor: la interfaz detecta los cambios sola.
   especiales, como el de ejecución.
 - Los *symlinks* no se versionan.
 - Las carpetas vacías no forman parte de un punto.
+- Los objetos se guardan sin comprimir.
+- Si el programa se corta mientras actualiza una referencia, puede quedar un archivo `.lock` en `.gust/refs/` que hay que borrar a mano.
 
 ## Estructura del código
 
