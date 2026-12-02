@@ -634,6 +634,7 @@ dependencies = [
  "crossterm",
  "flate2",
  "hex",
+ "itertools",
  "ratatui",
  "sha1",
  "similar",

@@ -1,5 +1,5 @@
 //! Abstrae el **directorio de trabajo**: los archivos que el usuario edita y que se convierten
-//! en un *index* (`ruta -> id del blob`) que [`crate::commit::create_commit`] registra.
+//! en un *index* (`ruta -> id del blob`) que [`crate::repo::commit::create_commit`] registra.
 //!
 //! ## Convención de rutas
 //! Las rutas son `&str` relativas a la raíz del directorio de trabajo, con componentes separados
@@ -9,8 +9,9 @@
 //! ## Diseño
 //! Igual que [`ObjectStore`], el *backend* implementa solo lo mínimo ([`WorkDir::read_dir`] y
 //! [`WorkDir::read_file`]) y obtiene gratis [`WorkDir::snapshot`], que recorre el directorio,
-//! guarda sus [`Blob`] y devuelve el *index*. Los [`Tree`](crate::objects::Tree) los
-//! construye solo [`crate::commit::build_tree`], a partir de ese *index*.
+//! guarda sus [`Blob`] y devuelve el [`Index`], y [`WorkDir::scan`], que calcula ese mismo
+//! [`Index`] sin guardar nada. Los [`Tree`](crate::objects::Tree) los construye solo
+//! [`crate::repo::commit::build_tree`], a partir de ese *index*.
 //!
 //! ## Limitaciones conocidas (post-MVP)
 //! - **Solo archivos regulares y directorios:** los *symlinks* y otros tipos se omiten.
@@ -19,9 +20,10 @@
 //! - Si una escritura falla a mitad del recorrido, los [`Blob`] ya guardados permanecen en el
 //!   almacén (sin nada que los referencie).
 
-use std::{collections::BTreeMap, error::Error, fmt, io};
+use std::{error::Error, fmt, io};
 
 use crate::hash::HashStrategy;
+use crate::index::Index;
 use crate::objects::{Blob, validate_entry_name};
 use crate::store::{ObjectStore, StoreError};
 
@@ -122,7 +124,7 @@ pub trait WorkDir {
     fn read_file(&self, path: &str) -> Result<Vec<u8>, WorkDirError>;
 
     /// Recorre el directorio de trabajo, guarda un [`Blob`] por archivo en `store` y devuelve
-    /// el *index* resultante (`ruta -> id del blob`), listo para [`crate::commit::create_commit`].
+    /// el *index* resultante (`ruta -> id del blob`), listo para [`crate::repo::commit::create_commit`].
     ///
     /// Los directorios vacíos no aparecen en el *index*, así que no llegan al *commit*. Como
     /// [`ObjectStore::write`] no reescribe lo que ya existe, solo se escriben los *blobs* nuevos.
@@ -131,13 +133,40 @@ pub trait WorkDir {
     fn snapshot<H: HashStrategy, S: ObjectStore>(
         &self,
         store: &mut S,
-    ) -> Result<BTreeMap<String, H::Digest>, WorkDirError>
+    ) -> Result<Index<H>, WorkDirError>
     where
         Self: Sized,
     {
-        let mut index = BTreeMap::new();
+        let mut index = Index::<H>::new();
         collect_index::<H, S, Self>(self, store, "", &mut index)?;
         Ok(index)
+    }
+
+    /// Como [`WorkDir::snapshot`], pero sin guardar nada: solo calcula el [`Index`] que
+    /// tendría el directorio de trabajo (ej. para compararlo con `HEAD` en un *diff*).
+    fn scan<H: HashStrategy>(&self) -> Result<Index<H>, WorkDirError>
+    where
+        Self: Sized,
+    {
+        self.snapshot::<H, _>(&mut VoidStore)
+    }
+
+    /// Añade archivo en `path` a un índice existente y lo guarda en el `store`
+    fn add<H: HashStrategy, S: ObjectStore>(
+        &self,
+        store: &mut S,
+        index: &mut Index<H>,
+        path: &str,
+    ) -> Result<(), WorkDirError>
+    where
+        Self: Sized,
+    {
+        if path.split('/').any(|part| validate_entry_name(part).is_err()) {
+            return Err(WorkDirError::InvalidName(path.to_owned()));
+        }
+        let hash = store.write(&Blob::<H>::new(self.read_file(path)?))?;
+        index.insert(path.to_owned(), hash);
+        Ok(())
     }
 }
 
@@ -146,7 +175,7 @@ fn collect_index<H, S, W>(
     wd: &W,
     store: &mut S,
     dir: &str,
-    index: &mut BTreeMap<String, H::Digest>,
+    index: &mut Index<H>,
 ) -> Result<(), WorkDirError>
 where
     H: HashStrategy,
@@ -171,6 +200,28 @@ where
         }
     }
     Ok(())
+}
+
+/// # VoidStore
+/// [`ObjectStore`] privado que calcula ids sin guardar ningún objeto.
+///
+/// Sirve exclusivamente para reutilizar [`WorkDir::snapshot`] en [`WorkDir::scan`].
+struct VoidStore;
+
+impl ObjectStore for VoidStore {
+    fn put_raw(&mut self, _id: &[u8], _raw: &[u8]) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    fn get_raw(&self, _id: &[u8]) -> Result<Vec<u8>, StoreError> {
+        Err(StoreError::NotFound)
+    }
+
+    fn contains(&self, _id: &[u8]) -> Result<bool, StoreError> {
+        // Nunca afirma tener objetos que no guardó: si llegara a `build_tree`, fallaría con
+        // `MissingBlob` en vez de registrar un commit que apunta a blobs inexistentes
+        Ok(false)
+    }
 }
 
 /// # WorkDirMut

@@ -15,6 +15,19 @@ pub struct Meta {
     pub fields: BTreeMap<String, String>,
 }
 
+impl Meta {
+    /// Devuelve la primera clave cuyo par no se podría volver a leer tal como se escribió:
+    /// clave vacía o con `' '`/`'\n'`, o valor con `'\n'`. `None` si todos son válidos.
+    pub fn invalid_key(&self) -> Option<&str> {
+        self.fields
+            .iter()
+            .find(|(key, value)| {
+                key.is_empty() || key.contains([' ', '\n']) || value.contains('\n')
+            })
+            .map(|(key, _)| key.as_str())
+    }
+}
+
 impl Serializable for BTreeMap<String, String> {
     /// Formato: una línea `<key> <value>\n` por cada par, en orden alfabético de clave.
     fn serialize(&self) -> Vec<u8> {
